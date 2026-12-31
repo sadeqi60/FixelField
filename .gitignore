@@ -1,0 +1,13 @@
+# Rust build outputs
+target/
+
+# Never publish clinical / sample recordings or generated reports
+data/
+reports/
+*.pdf
+
+# Local pre-redesign backups & editor/OS files
+backup/
+*.bak
+.DS_Store
+Thumbs.db

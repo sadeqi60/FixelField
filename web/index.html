@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FixelField: local field potential analysis for DBS</title>
+  <meta name="description" content="Open a Percept recording and follow beta and entrained gamma from contact to contact. Runs on your own computer.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/studio.css">
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("fx-field-theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+</head>
+<body>
+  <div id="loader" class="loader" role="status" aria-label="Loading FixelField">
+    <div id="loader-logo"></div>
+    <div class="loader-bar"><i id="loader-bar"></i></div>
+    <div class="loader-msg" id="loader-msg"></div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span id="logo" class="logo"></span>
+      <div class="dataset" id="dataset">No recording open</div>
+    </div>
+    <div class="actions">
+      <div class="menu-wrap">
+        <button class="btn" id="btn-export" type="button" aria-haspopup="menu" aria-expanded="false" disabled>Export
+          <svg class="ic caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+        </button>
+        <div class="menu" id="export-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-export="canvas_png">Canvas image <span>PNG</span></button>
+          <button type="button" role="menuitem" data-export="canvas_svg">Canvas vector <span>SVG</span></button>
+          <button type="button" role="menuitem" data-export="csv">Tables <span>CSV</span></button>
+          <button type="button" role="menuitem" data-export="json">Computed results <span>JSON</span></button>
+          <button type="button" role="menuitem" data-export="html">Report <span>HTML</span></button>
+          <button type="button" role="menuitem" data-export="zip">Everything <span>ZIP</span></button>
+        </div>
+      </div>
+      <button class="btn" id="btn-refs" type="button">References</button>
+      <button class="btn" id="btn-report" type="button" disabled>Report</button>
+      <button class="btn" id="btn-clear" type="button" title="Close this recording" disabled>Clear</button>
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch between light and dark" title="Switch between light and dark">
+        <svg class="ic sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.4M8 13.1v1.4M1.5 8h1.4M13.1 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>
+        <svg class="ic moon" viewBox="0 0 16 16"><path d="M13.4 9.7A5.7 5.7 0 1 1 6.3 2.6a4.7 4.7 0 0 0 7.1 7.1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="studio-mount"></main>
+
+  <div class="modal-scrim" id="refs-modal" hidden role="dialog" aria-modal="true" aria-labelledby="refs-title">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <h2 id="refs-title">References</h2>
+          <p id="refs-sub">The papers behind each method</p>
+        </div>
+        <div class="modal-actions">
+          <button class="btn" id="btn-copy-txt" type="button">Copy as text</button>
+          <button class="btn" id="btn-copy-bib" type="button">Copy BibTeX</button>
+          <button class="btn" id="btn-dl-bib" type="button">Download .bib</button>
+          <button class="icon-btn" data-close type="button" aria-label="Close" title="Close"><svg class="ic" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+        </div>
+      </div>
+      <div class="modal-split">
+        <nav class="modal-nav" id="refs-filters" aria-label="Methods"></nav>
+        <div class="modal-body">
+          <input class="search" id="refs-search" type="search" placeholder="Search author, title, year or DOI" aria-label="Search references">
+          <div class="ref-list" id="refs-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-scrim" id="report-modal" hidden role="dialog" aria-modal="true" aria-labelledby="report-title">
+    <div class="modal modal-wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="report-title">Report</h2>
+          <p id="report-sub"></p>
+        </div>
+        <div class="modal-actions">
+          <button class="btn" id="btn-dl-html" type="button">Download HTML</button>
+          <button class="btn" id="btn-dl-zip" type="button">Download bundle</button>
+          <button class="btn primary" id="btn-print-report" type="button">Print or save as PDF</button>
+          <button class="icon-btn" data-close type="button" aria-label="Close" title="Close"><svg class="ic" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+        </div>
+      </div>
+      <iframe class="report-frame" id="report-frame" title="Report preview"></iframe>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

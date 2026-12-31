@@ -1,0 +1,16 @@
+[package]
+name = "ffserver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "FixelField — Native Rust HTTP web server and CLI for the FixelField DBS LFP studio"
+
+[dependencies]
+ffcore = { path = "../ffcore" }
+axum = { version = "0.7", features = ["json", "multipart"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs"] }
+tower-http = { version = "0.6", features = ["fs", "cors", "limit"] }
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+clap = { version = "4", features = ["derive"] }
