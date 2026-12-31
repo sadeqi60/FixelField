@@ -55,9 +55,12 @@ Each view is a canvas of linked figures. Click contacts on the lead to choose wh
 - One figure as SVG or PNG, from its own header
 - The whole canvas as SVG or PNG
 - Tables as CSV, computed results as JSON, references as BibTeX
-- An HTML report that prints to PDF, or a ZIP with everything
+- Reports as PDF: one for each analysis, or all of them in one file with a cover, contents and bookmarks
+- A report bundle as ZIP: every report, each figure as SVG and 300 dpi PNG, each table as CSV, the results and the references
 
-Exported figures are drawn on white, also when the app is dark. Files are saved in `reports/` too. They carry details from the recording, so check them before sharing.
+Open **Reports** in the header to look at the pages first. A case label can be put on every page, and the file name stays out unless you turn it on. Reports are made in the browser and use the default settings of each analysis. The command line still writes the older HTML report.
+
+Exported figures are drawn on white, also when the app is dark. In the local app, tables and results exported from the menu are saved in `reports/` too. Exported files carry details from the recording, so check them before sharing.
 
 ## Folders
 
@@ -88,6 +91,7 @@ backup/            the app as it was before the redesign
 | `js/app.js` | Header, dialogs and the link to the server |
 | `css/app.css` | Colours, type, header and dialogs |
 | `css/studio.css` | Rail, canvas, figure cards and start page |
+| `js/report/` | The PDF reports: page layout, figures, the text of each report, and the PDF and ZIP writers |
 
 Formulas are typeset by KaTeX, loaded from jsDelivr. Without a connection they appear as plain text and everything else still works.
 

@@ -11017,6 +11017,9 @@ function render({ model, el: host }) {
   return {
     destroy,
     exportAs,
+    notify,
+    payload: getPayload,
+    canvasSVG: buildStandaloneSVG,
     clear: clearStudioToWelcome,
     setTheme(theme) { setScreenTheme(theme); renderAll(); },
   };

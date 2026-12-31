@@ -40,12 +40,12 @@
           <button type="button" role="menuitem" data-export="canvas_svg">Canvas vector <span>SVG</span></button>
           <button type="button" role="menuitem" data-export="csv">Tables <span>CSV</span></button>
           <button type="button" role="menuitem" data-export="json">Computed results <span>JSON</span></button>
-          <button type="button" role="menuitem" data-export="html">Report <span>HTML</span></button>
-          <button type="button" role="menuitem" data-export="zip">Everything <span>ZIP</span></button>
+          <button type="button" role="menuitem" data-export="report">Complete report <span>PDF</span></button>
+          <button type="button" role="menuitem" data-export="bundle">Report bundle <span>ZIP</span></button>
         </div>
       </div>
       <button class="btn" id="btn-refs" type="button">References</button>
-      <button class="btn" id="btn-report" type="button" disabled>Report</button>
+      <button class="btn" id="btn-report" type="button" disabled>Reports</button>
       <button class="btn" id="btn-clear" type="button" title="Close this recording" disabled>Clear</button>
       <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch between light and dark" title="Switch between light and dark">
         <svg class="ic sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.4M8 13.1v1.4M1.5 8h1.4M13.1 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>
@@ -84,17 +84,28 @@
     <div class="modal modal-wide">
       <div class="modal-head">
         <div>
-          <h2 id="report-title">Report</h2>
-          <p id="report-sub"></p>
+          <h2 id="report-title">Reports</h2>
+        </div>
+        <div class="rep-set">
+          <label>Case label <input class="search" id="rep-label" type="text" maxlength="40" placeholder="Shown on every page" autocomplete="off"></label>
+          <label title="File names can hold a patient's name or number"><input id="rep-names" type="checkbox"> Include file name</label>
         </div>
         <div class="modal-actions">
-          <button class="btn" id="btn-dl-html" type="button">Download HTML</button>
-          <button class="btn" id="btn-dl-zip" type="button">Download bundle</button>
-          <button class="btn primary" id="btn-print-report" type="button">Print or save as PDF</button>
+          <button class="btn" data-rep="all" type="button">Complete PDF</button>
+          <button class="btn primary" data-rep="bundle" type="button">Download bundle</button>
           <button class="icon-btn" data-close type="button" aria-label="Close" title="Close"><svg class="ic" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         </div>
       </div>
-      <iframe class="report-frame" id="report-frame" title="Report preview"></iframe>
+      <div class="modal-split">
+        <nav class="modal-nav rep-nav" id="rep-nav" aria-label="Reports"></nav>
+        <div class="modal-body">
+          <div class="rep-bar"><span id="rep-info"></span><span id="rep-state" role="status"></span>
+            <button class="btn" data-rep="parts" type="button">Figures and tables</button>
+            <button class="btn" data-rep="one" type="button">Download PDF</button>
+          </div>
+          <div class="rep-pages" id="rep-pages" tabindex="0" aria-label="Report pages"></div>
+        </div>
+      </div>
     </div>
   </div>
 

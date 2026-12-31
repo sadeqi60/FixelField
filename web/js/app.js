@@ -1,5 +1,6 @@
 import { lockupSVG, markSVG } from "./brand.js";
 import studioView from "./studio.js";
+import { createReportsView } from "./report/view.js";
 
 const $ = (id) => document.getElementById(id);
 const loaderEl = $("loader"), loaderBar = $("loader-bar"), loaderMsg = $("loader-msg");
@@ -42,7 +43,14 @@ function toggleExportMenu(open) {
 exportBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleExportMenu(exportMenu.hidden); });
 exportMenu.addEventListener("click", (e) => {
   const item = e.target.closest("[data-export]");
-  if (item) studio?.exportAs(item.dataset.export);
+  if (!item) return;
+  const kind = { report: "all", bundle: "bundle" }[item.dataset.export];
+  if (!kind) { studio?.exportAs(item.dataset.export); return; }
+  studio?.notify(kind === "all" ? "Writing the complete report" : "Preparing the bundle", 0);
+  reports.make(kind).then(
+    (name) => studio?.notify(name ? `${name} saved` : "The last export is still running", 6000),
+    (err) => { console.error(err); studio?.notify(`The export did not finish. ${err.message}`, 8000); },
+  );
 });
 document.addEventListener("click", () => toggleExportMenu(false));
 document.addEventListener("keydown", (e) => {
@@ -121,21 +129,16 @@ $("btn-dl-bib").addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 
-// ── Report ────────────────────────────────────────────────────────────
-$("btn-report").addEventListener("click", async () => {
-  const frame = $("report-frame");
-  if (transport.mode === "wasm") {
-    frame.removeAttribute("src");
-    frame.srcdoc = await transport.getReportHtml();
-  } else {
-    frame.removeAttribute("srcdoc");
-    frame.src = `/api/report/html?t=${Date.now()}`;
-  }
-  openModal(reportModal);
+// ── Reports ───────────────────────────────────────────────────────────
+const reports = createReportsView({
+  modal: reportModal,
+  source: {
+    payload: () => studio?.payload(),
+    references: () => transport.getReferences(),
+    canvas: (names) => (names ? studio?.canvasSVG() || "" : ""), // the canvas shows the file name
+  },
 });
-$("btn-print-report").addEventListener("click", () => $("report-frame").contentWindow?.print());
-$("btn-dl-html").addEventListener("click", () => studio?.exportAs("html"));
-$("btn-dl-zip").addEventListener("click", () => studio?.exportAs("zip"));
+$("btn-report").addEventListener("click", () => { openModal(reportModal); reports.open(); });
 
 // ── Dual Transport: local ffserver OR browser-only Rust WebAssembly ───
 const nextFrame = () => new Promise((r) => setTimeout(r, 16));
@@ -223,7 +226,6 @@ function createModel(initial, engine) {
     datasetEl.textContent = open ? `${meta.file_name}, ${n} recording${n === 1 ? "" : "s"}` : "No recording open";
     datasetEl.classList.toggle("on", open);
     for (const id of ["btn-export", "btn-report", "btn-clear"]) $(id).disabled = !open;
-    if (open) $("report-sub").textContent = meta.file_name;
   }
 
   async function sendInput(req) {
