@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use std::fmt::Write as FmtWrite;
 use std::io::Write;
 use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
@@ -21,7 +22,14 @@ pub fn diagnose(report_dir: &Path) -> String {
 }
 
 pub fn build_export(payload: &Value, req: &Value, report_dir: &Path) -> Value {
+    #[cfg(not(target_arch = "wasm32"))]
     let t0 = Instant::now();
+    let elapsed = || -> f64 {
+        #[cfg(not(target_arch = "wasm32"))]
+        { (t0.elapsed().as_secs_f64() * 100.0).round() / 100.0 }
+        #[cfg(target_arch = "wasm32")]
+        { 0.0 }
+    };
     let rid = req.get("id").and_then(|v| v.as_str()).unwrap_or("");
     let action = req.get("action").and_then(|v| v.as_str()).unwrap_or("");
 
@@ -31,7 +39,7 @@ pub fn build_export(payload: &Value, req: &Value, report_dir: &Path) -> Value {
             "ok": true,
             "title": "Export setup check",
             "message": diagnose(report_dir),
-            "elapsed_s": (t0.elapsed().as_secs_f64() * 100.0).round() / 100.0,
+            "elapsed_s": elapsed(),
         });
     }
 
@@ -143,15 +151,19 @@ pub fn build_export(payload: &Value, req: &Value, report_dir: &Path) -> Value {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     let _ = std::fs::create_dir_all(report_dir);
-    let mut saved = Vec::new();
+    let mut saved: Vec<String> = Vec::new();
     let mut files_json = Vec::new();
     let b64 = base64::engine::general_purpose::STANDARD;
 
     for (name, mime, bytes) in out_files {
-        let dest = report_dir.join(&name);
-        if std::fs::write(&dest, &bytes).is_ok() {
-            saved.push(dest.to_string_lossy().to_string());
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let dest = report_dir.join(&name);
+            if std::fs::write(&dest, &bytes).is_ok() {
+                saved.push(dest.to_string_lossy().to_string());
+            }
         }
         files_json.push(json!({
             "name": name,
@@ -169,7 +181,7 @@ pub fn build_export(payload: &Value, req: &Value, report_dir: &Path) -> Value {
         "saved_dir": report_dir.to_string_lossy().to_string(),
         "warnings": warnings,
         "errors": [],
-        "elapsed_s": (t0.elapsed().as_secs_f64() * 100.0).round() / 100.0,
+        "elapsed_s": elapsed(),
     })
 }
 

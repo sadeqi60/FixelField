@@ -7,6 +7,7 @@ use crate::FullStore;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
 const MIN_TD_SAMPLES: usize = 1000;
@@ -304,6 +305,7 @@ fn make_capabilities(
 }
 
 pub fn inspect_value(d: &Value, name: &str, size: usize) -> Value {
+    #[cfg(not(target_arch = "wasm32"))]
     let t0 = Instant::now();
     let fam = detect_family(d);
     let mut checks: Vec<Value> = Vec::new();
@@ -535,6 +537,11 @@ pub fn inspect_value(d: &Value, name: &str, size: usize) -> Value {
         summary = "Unrecognised structure".into();
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    let elapsed_s = round_n(t0.elapsed().as_secs_f64(), 2);
+    #[cfg(target_arch = "wasm32")]
+    let elapsed_s = 0.0;
+
     json!({
         "ok": ok,
         "status": status,
@@ -548,7 +555,7 @@ pub fn inspect_value(d: &Value, name: &str, size: usize) -> Value {
         "warnings": warnings,
         "errors": errors,
         "fixes": fixes,
-        "elapsed_s": round_n(t0.elapsed().as_secs_f64(), 2),
+        "elapsed_s": elapsed_s,
     })
 }
 

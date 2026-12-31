@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ffcore", "crates/ffserver"]
+members = ["crates/ffcore", "crates/ffserver", "crates/ffwasm"]
 
 [workspace.package]
 version = "0.1.0"

@@ -7,6 +7,7 @@ use crate::dsp::{
 use crate::game::format_g;
 use crate::{game, options, risk, weave, FullStore, RawSignal};
 use chrono::DateTime;
+#[cfg(not(target_arch = "wasm32"))]
 use rayon::prelude::*;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -1106,41 +1107,42 @@ pub fn parse_percept_value(file_name: &str, d: &Value, ftg_half_bw: f64) -> Full
         }
     }
 
-    // Run DSP analysis across all recordings in parallel!
-    let analyzed: Vec<(Value, String, RawSignal)> = jobs
-        .into_par_iter()
-        .map(|job| {
-            let amp_tl = if !job.amp_t.is_empty() {
-                Some((job.amp_t.as_slice(), job.amp_ma.as_slice()))
-            } else {
-                None
-            };
-            let mut rec_map = analyze_time_domain(&job.samples, job.fs, job.stim_rate, ftg_half_bw, amp_tl);
-            rec_map.insert("id".into(), json!(job.rec_id));
-            rec_map.insert("source".into(), json!(job.source));
-            rec_map.insert("label".into(), json!(job.label));
-            rec_map.insert("hemisphere".into(), json!(job.hemi));
-            rec_map.insert("e1".into(), json!(job.e1));
-            rec_map.insert("e2".into(), json!(job.e2));
-            rec_map.insert("pair".into(), json!(job.pair));
-            rec_map.insert("contacts".into(), json!(job.contacts));
-            rec_map.insert("stim_contacts".into(), json!(job.stim_contacts));
-            rec_map.insert("datetime".into(), json!(job.datetime));
-            rec_map.insert("stim_rate_hz".into(), json!(round_n(job.stim_rate, 1)));
-            rec_map.insert("pw_us".into(), json!(round_n(job.pw_us, 1)));
-            rec_map.insert("tracked_freq_hz".into(), json!(round_n(job.tracked_freq, 2)));
-            rec_map.insert("adaptive_status".into(), json!(job.adaptive_status));
-            rec_map.insert("amp_range_ma".into(), json!([job.amp_min, job.amp_max]));
+    // Run DSP analysis across all recordings (parallel on native, sequential on wasm32)
+    let analyze_job = |job: RecJob| {
+        let amp_tl = if !job.amp_t.is_empty() {
+            Some((job.amp_t.as_slice(), job.amp_ma.as_slice()))
+        } else {
+            None
+        };
+        let mut rec_map = analyze_time_domain(&job.samples, job.fs, job.stim_rate, ftg_half_bw, amp_tl);
+        rec_map.insert("id".into(), json!(job.rec_id));
+        rec_map.insert("source".into(), json!(job.source));
+        rec_map.insert("label".into(), json!(job.label));
+        rec_map.insert("hemisphere".into(), json!(job.hemi));
+        rec_map.insert("e1".into(), json!(job.e1));
+        rec_map.insert("e2".into(), json!(job.e2));
+        rec_map.insert("pair".into(), json!(job.pair));
+        rec_map.insert("contacts".into(), json!(job.contacts));
+        rec_map.insert("stim_contacts".into(), json!(job.stim_contacts));
+        rec_map.insert("datetime".into(), json!(job.datetime));
+        rec_map.insert("stim_rate_hz".into(), json!(round_n(job.stim_rate, 1)));
+        rec_map.insert("pw_us".into(), json!(round_n(job.pw_us, 1)));
+        rec_map.insert("tracked_freq_hz".into(), json!(round_n(job.tracked_freq, 2)));
+        rec_map.insert("adaptive_status".into(), json!(job.adaptive_status));
+        rec_map.insert("amp_range_ma".into(), json!([job.amp_min, job.amp_max]));
 
-            let raw_sig = RawSignal {
-                time_domain_uv: job.samples,
-                fs_hz: job.fs,
-                amp_t: job.amp_t,
-                amp_ma: job.amp_ma,
-            };
-            (Value::Object(rec_map), job.rec_id, raw_sig)
-        })
-        .collect();
+        let raw_sig = RawSignal {
+            time_domain_uv: job.samples,
+            fs_hz: job.fs,
+            amp_t: job.amp_t,
+            amp_ma: job.amp_ma,
+        };
+        (Value::Object(rec_map), job.rec_id, raw_sig)
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let analyzed: Vec<(Value, String, RawSignal)> = jobs.into_par_iter().map(analyze_job).collect();
+    #[cfg(target_arch = "wasm32")]
+    let analyzed: Vec<(Value, String, RawSignal)> = jobs.into_iter().map(analyze_job).collect();
 
     let mut recordings = Vec::with_capacity(analyzed.len());
     let mut raw_signals_store = HashMap::with_capacity(analyzed.len());
@@ -1322,6 +1324,7 @@ pub fn parse_percept_value(file_name: &str, d: &Value, ftg_half_bw: f64) -> Full
     let opt_hw = (ftg_half_bw * 0.5).clamp(1.5, 4.0);
     let gsp_hw = ftg_half_bw.clamp(1.5, 4.0);
 
+    #[cfg(not(target_arch = "wasm32"))]
     let ((gt_val, risk_val), (opt_val, weave_val)) = rayon::join(
         || {
             rayon::join(
@@ -1335,6 +1338,13 @@ pub fn parse_percept_value(file_name: &str, d: &Value, ftg_half_bw: f64) -> Full
                 || weave::extract_weave_bundle(&store, gsp_hw),
             )
         },
+    );
+    #[cfg(target_arch = "wasm32")]
+    let (gt_val, risk_val, opt_val, weave_val) = (
+        game::extract_game_theory_bundle(&store, gt_hw, 48),
+        risk::extract_risk_bundle(&store, risk_hw, 64),
+        options::extract_options_bundle(&store, opt_hw),
+        weave::extract_weave_bundle(&store, gsp_hw),
     );
 
     if let Some(obj) = store.payload.as_object_mut() {

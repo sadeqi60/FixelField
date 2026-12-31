@@ -6,13 +6,17 @@ license.workspace = true
 description = "FixelField — Rust DBS LFP signal processing, game theory, tail-risk, real options, and graph signal processing engine"
 
 [dependencies]
-serde.workspace = true
 serde_json.workspace = true
 rustfft.workspace = true
 nalgebra.workspace = true
-rayon.workspace = true
 rand.workspace = true
 chrono.workspace = true
 base64.workspace = true
 md5 = "0.7"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }

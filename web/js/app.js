@@ -6,6 +6,7 @@ const loaderEl = $("loader"), loaderBar = $("loader-bar"), loaderMsg = $("loader
 const datasetEl = $("dataset");
 const refsModal = $("refs-modal"), reportModal = $("report-modal");
 let studio = null;
+let transport = null;
 
 $("loader-logo").innerHTML = markSVG(72, { live: true });
 $("logo").innerHTML = lockupSVG(40, { live: true });
@@ -80,9 +81,9 @@ $("btn-refs").addEventListener("click", async () => {
   openModal(refsModal);
   if (!refs) {
     try {
-      refs = await (await fetch("/api/references")).json();
+      refs = await transport.getReferences();
     } catch (_) {
-      refsList.innerHTML = `<p class="empty">The references could not be loaded. Check that ffserver is still running.</p>`;
+      refsList.innerHTML = `<p class="empty">The references could not be loaded.</p>`;
       return;
     }
     const count = (p) => refs.references.filter((r) => r.pipeline === p).length;
@@ -121,16 +122,84 @@ $("btn-dl-bib").addEventListener("click", () => {
 });
 
 // ── Report ────────────────────────────────────────────────────────────
-$("btn-report").addEventListener("click", () => {
-  $("report-frame").src = `/api/report/html?t=${Date.now()}`;
+$("btn-report").addEventListener("click", async () => {
+  const frame = $("report-frame");
+  if (transport.mode === "wasm") {
+    frame.removeAttribute("src");
+    frame.srcdoc = await transport.getReportHtml();
+  } else {
+    frame.removeAttribute("srcdoc");
+    frame.src = `/api/report/html?t=${Date.now()}`;
+  }
   openModal(reportModal);
 });
 $("btn-print-report").addEventListener("click", () => $("report-frame").contentWindow?.print());
 $("btn-dl-html").addEventListener("click", () => studio?.exportAs("html"));
 $("btn-dl-zip").addEventListener("click", () => studio?.exportAs("zip"));
 
-// ── Server link ───────────────────────────────────────────────────────
-// The studio reads and writes a small model; requests written to it go to the local server.
+// ── Dual Transport: local ffserver OR browser-only Rust WebAssembly ───
+const nextFrame = () => new Promise((r) => setTimeout(r, 16));
+
+async function detectTransport() {
+  // 1. Try local native Rust ffserver first
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1200);
+    const r = await fetch("/api/health", { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (r.ok && (r.headers.get("content-type") || "").includes("application/json")) {
+      const health = await r.json();
+      if (health && health.ok) {
+        const initial = await (await fetch("/api/state")).json();
+        const post = async (url, body) => {
+          const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+          if (!resp.ok) throw new Error(resp.status === 413 ? "The file is too large to send. Copy it into the data folder and open it from the list." : `The server answered ${resp.status}.`);
+          return resp.json();
+        };
+        return {
+          mode: "server",
+          engine: `${health.backend || "ffcore"} ${health.version || ""}`.trim(),
+          initial,
+          input: (req) => post("/api/input", req),
+          exportReport: (req) => post("/api/export", req),
+          getReferences: async () => (await fetch("/api/references")).json(),
+          getReportHtml: async () => (await fetch(`/api/report/html?t=${Date.now()}`)).text(),
+        };
+      }
+    }
+  } catch (_) {
+    // No local ffserver — fall back to browser WebAssembly engine
+  }
+
+  // 2. Browser-only Rust WebAssembly engine (GitHub Pages / static host — files never leave the computer)
+  loaderMsg.textContent = "Loading Rust WebAssembly engine";
+  const wasmMod = await import("../pkg/ffwasm.js");
+  await wasmMod.default();
+  const engine = new wasmMod.FixelFieldWasm();
+  const initial = JSON.parse(engine.get_state());
+  return {
+    mode: "wasm",
+    engine: `Rust WASM ${engine.version()} · local in browser`,
+    initial,
+    input: async (req) => {
+      await nextFrame();
+      const t0 = performance.now();
+      const out = JSON.parse(engine.handle_input(JSON.stringify(req)));
+      if (out.input_state) out.input_state.elapsed_s = +((performance.now() - t0) / 1000).toFixed(2);
+      return out;
+    },
+    exportReport: async (req) => {
+      await nextFrame();
+      const t0 = performance.now();
+      const out = JSON.parse(engine.handle_export(JSON.stringify(req)));
+      out.elapsed_s = +((performance.now() - t0) / 1000).toFixed(2);
+      return out;
+    },
+    getReferences: async () => JSON.parse(engine.get_references()),
+    getReportHtml: async () => engine.get_report_html(),
+  };
+}
+
 function createModel(initial, engine) {
   const state = {
     payload: initial.payload || {},
@@ -157,34 +226,27 @@ function createModel(initial, engine) {
     if (open) $("report-sub").textContent = meta.file_name;
   }
 
-  async function post(url, body) {
+  async function sendInput(req) {
     document.body.classList.add("working");
     try {
-      const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      if (!resp.ok) throw new Error(resp.status === 413 ? "The file is too large to send. Copy it into the data folder and open it from the list." : `The server answered ${resp.status}.`);
-      return await resp.json();
-    } catch (err) {
-      throw err instanceof TypeError ? new Error("The local server is not answering. Check that ffserver is still running.") : err;
-    } finally {
-      document.body.classList.remove("working");
-    }
-  }
-
-  async function sendInput(req) {
-    try {
-      const data = await post("/api/input", req);
+      const data = await transport.input(req);
       if (data.selection) state.selection = data.selection;
       if (data.payload) { state.payload = data.payload; emit("payload"); }
       if (data.input_state) { state.input_state = data.input_state; emit("input_state"); }
     } catch (err) {
-      state.input_state = { ...state.input_state, id: req.id, error: err.message };
+      state.input_state = { ...state.input_state, id: req.id, error: err.message || String(err) };
       emit("input_state");
+    } finally {
+      document.body.classList.remove("working");
     }
     updateHeader();
   }
+
   async function sendReport(req) {
-    try { state.report_result = await post("/api/export", req); }
-    catch (err) { state.report_result = { id: req.id, ok: false, error: err.message }; }
+    document.body.classList.add("working");
+    try { state.report_result = await transport.exportReport(req); }
+    catch (err) { state.report_result = { id: req.id, ok: false, error: err.message || String(err) }; }
+    finally { document.body.classList.remove("working"); }
     emit("report_result");
   }
 
@@ -204,23 +266,18 @@ function createModel(initial, engine) {
 
 async function boot() {
   try {
-    const [health, initial] = await Promise.all(["/api/health", "/api/state"].map(async (u) => {
-      const r = await fetch(u);
-      if (!r.ok) throw new Error(`${u} answered ${r.status}`);
-      return r.json();
-    }));
-    loaderBar.style.transform = "scaleX(0.7)";
-    // labels are measured on a canvas, so the fonts must be there first
+    loaderBar.style.transform = "scaleX(0.35)";
+    transport = await detectTransport();
+    loaderBar.style.transform = "scaleX(0.75)";
     await Promise.all([400, 500, 600].map((w) => document.fonts.load(`${w} 14px "IBM Plex Sans"`))).catch(() => {});
-    const engine = `${health.backend || "ffcore"} ${health.version || ""}`.trim();
-    studio = studioView.render({ model: createModel(initial, engine), el: $("studio-mount") });
+    studio = studioView.render({ model: createModel(transport.initial, transport.engine), el: $("studio-mount") });
     loaderBar.style.transform = "scaleX(1)";
     loaderEl.classList.add("done");
     setTimeout(() => loaderEl.remove(), 320);
   } catch (err) {
     console.error(err);
     loaderEl.classList.add("failed");
-    loaderMsg.textContent = "FixelField could not reach its local server. Start ffserver, then reload this page.";
+    loaderMsg.textContent = "FixelField could not start its Rust engine (neither local ffserver nor WebAssembly module found).";
   }
 }
 boot();

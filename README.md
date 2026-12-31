@@ -10,12 +10,27 @@ FixelField is the third of three apps that share one look:
 
 ## Run it
 
+### In the browser (WebAssembly / GitHub Pages)
+
+FixelField compiles `crates/ffcore` to WebAssembly (`crates/ffwasm`) so it runs **100% in the browser** on GitHub Pages (`https://sadeqi60.github.io/FixelField/`) with zero server and zero PHI upload.
+
+To build the browser bundle locally:
+
 ```bash
-cargo build --release
-./target/release/ffserver serve --port 8080 --data-dir . --web-dir web
+rustup target add wasm32-unknown-unknown
+cargo install wasm-pack
+wasm-pack build crates/ffwasm --target web --release --out-dir ../../web/pkg --no-opt
+python -m http.server 8080 --directory web
 ```
 
-Then open http://127.0.0.1:8080. Every JSON recording under the data folder is listed on the start page.
+### With the local native Rust server
+
+```bash
+cargo build --release
+./target/release/ffserver serve --port 8080 --data-dir data --web-dir web
+```
+
+Then open http://127.0.0.1:8080. When `ffserver` is running, the page uses it automatically and lists every JSON recording under `data/`; otherwise it falls back to the in-browser WebAssembly engine.
 
 To run the analysis without the page:
 

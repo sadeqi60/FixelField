@@ -1,5 +1,6 @@
-# Rust build outputs
+# Rust & WebAssembly build outputs
 target/
+web/pkg/
 
 # Never publish clinical / sample recordings or generated reports
 data/
